@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:13
+    container_name: jira_postgres
+    environment:
+      POSTGRES_DB: jiradb
+      POSTGRES_USER: jirauser
+      POSTGRES_PASSWORD: jira_password  # Замените на надежный пароль
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --lc-collate=C --lc-ctype=C"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - jira-network
+    ports:
+      - "5433:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jirauser -d jiradb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  jira:
+    build: .
+    container_name: jira
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - ATL_TOMCAT_PORT=8080
+      # Настройки подключения к PostgreSQL
+      - ATL_DB_TYPE=postgresql
+      - ATL_DB_DRIVER=org.postgresql.Driver
+      - ATL_DB_URL=jdbc:postgresql://postgres:5432/jiradb
+      - ATL_DB_USER=jirauser
+      - ATL_DB_PASSWORD=jira_password  # Должен совпадать с паролем PostgreSQL
+      - ATL_DB_SCHEMA_NAME=public
+    volumes:
+      - jira_data:/var/atlassian/application-data/jira
+    ports:
+      - "8080:8080"
+    networks:
+      - jira-network
+    restart: unless-stopped
+
+volumes:
+  jira_data:
+  postgres_data:
+
+networks:
+  jira-network:
+    driver: bridge
